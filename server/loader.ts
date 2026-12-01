@@ -1573,9 +1573,12 @@ function globalPlaybooksDir(): string {
   return path.resolve(pluginDataDir(), "playbooks");
 }
 
-export async function hasPlaybooks(workspaceDir: string): Promise<boolean> {
-  const globalFiles = await listFolder(globalPlaybooksDir());
-  if (globalFiles?.some((file) => /\.ya?ml$/.test(file))) return true;
+/** Whether the workspace has playbooks to show: its own, or (unless `includeGlobal` is false) the daemon's `@global` library. */
+export async function hasPlaybooks(workspaceDir: string, options: { includeGlobal?: boolean } = {}): Promise<boolean> {
+  if (options.includeGlobal !== false) {
+    const globalFiles = await listFolder(globalPlaybooksDir());
+    if (globalFiles?.some((file) => /\.ya?ml$/.test(file))) return true;
+  }
   for (const relDir of PLAYBOOKS_DIRS) {
     try {
       const names = await readdir(path.join(workspaceDir, relDir));

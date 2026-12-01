@@ -52,3 +52,19 @@ describe("@global per project", () => {
     expect((await loadPlaybooks(workspace, { projectId: "blog" })).entries).toHaveLength(1);
   });
 });
+
+describe("the global library and a project with no playbooks", () => {
+  it("loads the shipped example for a fresh project, and does not block the starter", async () => {
+    const { cp } = await import("node:fs/promises");
+    const { createStarter } = await import("./starter");
+    vi.stubEnv("PASEO_HOME", await tempDir());
+    const library = path.join(pluginDataDir(), "playbooks");
+    await cp(path.join(__dirname, "..", "examples", "global-playbooks"), library, { recursive: true });
+    const fresh = await tempDir();
+    const loaded = await loadPlaybooks(fresh, { projectId: "fresh" });
+    const smoke = loaded.entries.find((entry) => entry.id === "@global:smoke");
+    expect(smoke?.errors).toEqual([]);
+    expect(smoke?.playbook?.steps.map((step) => step.id)).toEqual(["inspect"]);
+    expect(await createStarter(fresh)).toContain(".paseo/plugins/playbooks/hello.yaml");
+  });
+});
