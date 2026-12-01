@@ -17,3 +17,5 @@ Use the library's roles, defaults, sub-playbooks and scripts with the selected p
 ## Consequences
 
 Adding a file to the daemon library makes it available across projects without repository changes. Each daemon has its own library. Local and global definitions may share a filename. Daemon operators control the library's contents, including executable scripts, which run on the host with the selected workspace as their working directory.
+
+An amendment note (2026-12-01): a non-empty library counts as "has playbooks" for every workspace on the daemon, so every agent there gets the manager tools, and each project shows the Playbooks panel. The starter playbook still counts only the workspace's own files. This check does not read a project's `global: false` (see `2026-12-01-global-playbooks-per-project-toggle.md`).
