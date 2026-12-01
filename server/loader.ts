@@ -29,7 +29,7 @@ import { AgentSettingsSchema, type AgentTarget, DEFAULT_EXHAUSTED_FOR_MS, DEFAUL
 import { BusError, checkTypes, FilterValueSchema } from "./bus";
 import { JOB_TYPES } from "./job-events";
 import { OVERSIGHT_TYPES } from "./oversight-events";
-import { gateReleaseMsOf, noteDeprecatedKey, quotaLimitsLayerOf, readProjectDefault, readProjectProfiles, type QuotaLimitsLayer } from "./config";
+import { gateReleaseMsOf, noteDeprecatedKey, quotaLimitsLayerOf, readProjectDefault, readProjectGlobal, readProjectProfiles, type QuotaLimitsLayer } from "./config";
 import { dayNumbers, parseClock, validTimezone, type ClosedHours } from "./closed-hours";
 import { bareId, DEFAULT_REPO, GLOBAL_REPO, qualified } from "../shared/repos";
 import { pluginDataDir } from "./data-dir";
@@ -1682,14 +1682,16 @@ export async function projectProfiles(root: string, projectId: string): Promise<
   const { found, diagnostics } = await scanProfiles(root);
   let defaultPlaybooks = 0;
   for (const relDir of PLAYBOOKS_DIRS) defaultPlaybooks += ((await listFolder(path.join(root, relDir))) ?? []).filter((file) => /\.ya?ml$/.test(file)).length;
+  const globalFiles = ((await listFolder(globalPlaybooksDir())) ?? []).filter((file) => /\.ya?ml$/.test(file));
+  const globalRow: ProfileInfo[] = globalFiles.length > 0 ? [{ id: GLOBAL_REPO, active: await readProjectGlobal(projectId), playbooks: globalFiles.length, errors: [] }] : [];
   return {
-    profiles: [{ id: DEFAULT_REPO, active: await readProjectDefault(projectId), playbooks: defaultPlaybooks, errors: [] }].concat(found.map(({ name, files }) => ({ id: name, active: active.includes(name), playbooks: files.filter((file) => /\.ya?ml$/.test(file)).length, errors: [] }))),
+    profiles: [{ id: DEFAULT_REPO, active: await readProjectDefault(projectId), playbooks: defaultPlaybooks, errors: [] }, ...globalRow].concat(found.map(({ name, files }) => ({ id: name, active: active.includes(name), playbooks: files.filter((file) => /\.ya?ml$/.test(file)).length, errors: [] }))),
     diagnostics,
   };
 }
 
 export interface LoadOptions {
-  /** A git ref export contains only definitions from the project checkout. */
+  /** Whether to load the daemon's `@global` library; overrides the project's setting (on unless the project turned it off, and on without a project). A git ref export contains only definitions from the project checkout and passes false. */
   includeGlobal?: boolean;
   /** Profiles to activate; overrides the project's setting. */
   activeProfiles?: string[];
@@ -1748,7 +1750,8 @@ export async function loadPlaybooks(workspaceDir: string, options: LoadOptions =
       diagnostics.push(`${profilesRel}/${name}: could not load: ${info.errors[0]}`);
     }
   }
-  if (options.includeGlobal !== false) {
+  const globalActive = options.includeGlobal ?? (options.projectId ? await readProjectGlobal(options.projectId) : true);
+  if (globalActive) {
     const root = globalPlaybooksDir();
     const files = await listFolder(root);
     if (files?.some((file) => /\.ya?ml$/.test(file))) {
